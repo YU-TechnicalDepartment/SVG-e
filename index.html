@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SVGエディタ（テーマ選択機能付き）</title>
+    <style>
+        /* CSSカスタムプロパティ（CSS変数）で色を定義 */
+        :root {
+            /* ライトテーマのデフォルト値 */
+            --bg-color: #f0f4f8;
+            --container-bg-color: #fff;
+            --text-color: #333;
+            --secondary-text-color: #666;
+            --border-color: #ddd;
+            --code-bg-color: #fafafa; /* ライトテーマ用の背景色を白系に修正 */
+            --code-text-color: #333; /* ライトテーマ用の文字色を黒系に修正 */
+            --panel-bg-color: #fafafa;
+        }
+
+        /* ダークテーマのスタイル */
+        :root[data-theme="dark"] {
+            --bg-color: #121212;
+            --container-bg-color: #1e1e1e;
+            --text-color: #e0e0e0;
+            --secondary-text-color: #b0b0b0;
+            --border-color: #444;
+            --code-bg-color: #1e1e1e; /* ダークテーマ用の背景色 */
+            --code-text-color: #e0e0e0; /* ダークテーマ用の文字色 */
+            --panel-bg-color: #2b2b2b;
+        }
+
+        /* prefers-color-schemeに対応したテーマ（初期ロード時のみ適用） */
+        @media (prefers-color-scheme: dark) {
+            :root[data-theme="system"] {
+                --bg-color: #121212;
+                --container-bg-color: #1e1e1e;
+                --text-color: #e0e0e0;
+                --secondary-text-color: #b0b0b0;
+                --border-color: #444;
+                --code-bg-color: #1e1e1e;
+                --code-text-color: #e0e0e0;
+                --panel-bg-color: #2b2b2b;
+            }
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            margin: 0;
+            padding: 0;
+            line-height: 1.6;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            transition: background-color 0.3s, color 0.3s;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 2rem auto;
+            padding: 2rem;
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+            background-color: var(--container-bg-color);
+            transition: background-color 0.3s;
+        }
+        header {
+            text-align: center;
+            margin-bottom: 2rem;
+        }
+        h1 {
+            font-size: 2.5rem;
+            color: var(--text-color);
+            transition: color 0.3s;
+        }
+        p {
+            color: var(--secondary-text-color);
+            transition: color 0.3s;
+        }
+        .controls {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 1rem;
+            margin-bottom: 2rem;
+        }
+        .upload-btn, #downloadBtn {
+            padding: 10px 20px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 1rem;
+            font-weight: bold;
+            transition: all 0.3s ease;
+            border: none;
+        }
+        .upload-btn {
+            background-color: #007bff;
+            color: white;
+            position: relative;
+            overflow: hidden;
+        }
+        .upload-btn:hover {
+            background-color: #0056b3;
+        }
+        .upload-btn input[type="file"] {
+            position: absolute;
+            left: 0;
+            top: 0;
+            opacity: 0;
+            cursor: pointer;
+            width: 100%;
+            height: 100%;
+        }
+        #downloadBtn {
+            background-color: #28a745;
+            color: white;
+        }
+        #downloadBtn:hover:not(:disabled) {
+            background-color: #218838;
+        }
+        #downloadBtn:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+        }
+        .editor-area {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 2rem;
+        }
+        .code-panel, .preview-panel {
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+            padding: 1rem;
+            background-color: var(--panel-bg-color);
+            transition: background-color 0.3s, border-color 0.3s;
+        }
+        .code-panel h2, .preview-panel h2 {
+            margin-top: 0;
+            font-size: 1.25rem;
+            color: var(--text-color);
+            transition: color 0.3s;
+        }
+        #svgCode {
+            width: 100%;
+            height: 400px;
+            border: 1px solid var(--border-color);
+            resize: vertical;
+            padding: 10px;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 14px;
+            border-radius: 6px;
+            box-sizing: border-box;
+            background-color: var(--code-bg-color); /* CSS変数を使用するように修正 */
+            color: var(--code-text-color); /* CSS変数を使用するように修正 */
+            transition: background-color 0.3s, color 0.3s, border-color 0.3s;
+        }
+        #svgPreview {
+            width: 100%;
+            height: 400px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            padding: 1rem;
+            box-sizing: border-box;
+            overflow: hidden;
+            background-color: var(--container-bg-color);
+            transition: background-color 0.3s, border-color 0.3s;
+        }
+        .error-message {
+            color: #dc3545;
+            font-weight: bold;
+        }
+
+        /* テーマ選択プルダウンのスタイル */
+        .theme-selector {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        .theme-selector label {
+            font-weight: bold;
+            color: var(--text-color);
+        }
+        .theme-selector select {
+            padding: 8px;
+            border-radius: 6px;
+            border: 1px solid var(--border-color);
+            background-color: var(--container-bg-color);
+            color: var(--text-color);
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>SVGエディタ</h1>
+            <p>SVGファイルをアップロードし、コードを編集してリアルタイムでプレビューできます。</p>
+        </header>
+        <div class="controls">
+            <label class="upload-btn">
+                SVGファイルをアップロード
+                <input type="file" id="svgFile" accept="image/svg+xml">
+            </label>
+            <button id="downloadBtn" disabled>編集したSVGをダウンロード</button>
+            <div class="theme-selector">
+                <label for="theme-select">テーマ:</label>
+                <select id="theme-select">
+                    <option value="system">テーマに合わせる</option>
+                    <option value="light">ホワイト</option>
+                    <option value="dark">ブラック</option>
+                </select>
+            </div>
+        </div>
+        <div class="editor-area">
+            <div class="code-panel">
+                <h2>SVGコード</h2>
+                <textarea id="svgCode" spellcheck="false"></textarea>
+            </div>
+            <div class="preview-panel">
+                <h2>プレビュー</h2>
+                <div id="svgPreview"></div>
+            </div>
+        </div>
+    </div>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const svgFileInput = document.getElementById('svgFile');
+            const svgCodeTextarea = document.getElementById('svgCode');
+            const svgPreview = document.getElementById('svgPreview');
+            const downloadBtn = document.getElementById('downloadBtn');
+            const themeSelect = document.getElementById('theme-select');
+
+            // テーマ設定の読み込みと適用
+            const storedTheme = localStorage.getItem('theme');
+            if (storedTheme) {
+                document.documentElement.setAttribute('data-theme', storedTheme);
+                themeSelect.value = storedTheme;
+            } else {
+                // localStorageに設定がない場合、`prefers-color-scheme`に基づいて初期テーマを設定
+                if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
+                    document.documentElement.setAttribute('data-theme', 'system');
+                    themeSelect.value = 'system';
+                }
+            }
+
+            // テーマ設定の変更処理
+            themeSelect.addEventListener('change', (event) => {
+                const selectedTheme = event.target.value;
+                if (selectedTheme === 'system') {
+                    document.documentElement.removeAttribute('data-theme');
+                    localStorage.removeItem('theme');
+                } else {
+                    document.documentElement.setAttribute('data-theme', selectedTheme);
+                    localStorage.setItem('theme', selectedTheme);
+                }
+            });
+
+            // ファイルアップロードの処理
+            svgFileInput.addEventListener('change', (event) => {
+                const file = event.target.files[0];
+                if (file && file.type === 'image/svg+xml') {
+                    const reader = new FileReader();
+                    reader.onload = (e) => {
+                        const svgContent = e.target.result;
+                        svgCodeTextarea.value = svgContent;
+                        updatePreview(svgContent);
+                        downloadBtn.disabled = false;
+                    };
+                    reader.readAsText(file);
+                } else {
+                    alert('SVGファイルを選択してください。');
+                    svgCodeTextarea.value = '';
+                    svgPreview.innerHTML = '';
+                    downloadBtn.disabled = true;
+                }
+            });
+
+            // コード編集時のプレビュー更新
+            svgCodeTextarea.addEventListener('input', () => {
+                updatePreview(svgCodeTextarea.value);
+            });
+
+            // ダウンロードボタンの処理
+            downloadBtn.addEventListener('click', () => {
+                const svgContent = svgCodeTextarea.value;
+                if (svgContent.trim() === '') {
+                    alert('編集するSVGコードがありません。');
+                    return;
+                }
+                const blob = new Blob([svgContent], { type: 'image/svg+xml' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'edited.svg';
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+            });
+
+            // プレビュー表示関数
+            function updatePreview(svgString) {
+                const parser = new DOMParser();
+                const svgDoc = parser.parseFromString(svgString, 'image/svg+xml');
+                const errorNode = svgDoc.querySelector('parsererror');
+                if (errorNode) {
+                    svgPreview.innerHTML = '<p class="error-message">無効なSVGコードです</p>';
+                } else {
+                    const svgElement = svgDoc.documentElement;
+                    svgElement.style.maxWidth = '100%';
+                    svgElement.style.height = '100%';
+                    svgElement.style.objectFit = 'contain';
+                    svgPreview.innerHTML = '';
+                    svgPreview.appendChild(svgElement);
+                }
+            }
+        });
+    </script>
+</body>
+</html>
